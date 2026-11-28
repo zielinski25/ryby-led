@@ -1,5 +1,5 @@
 #!/bin/sh
-# panel.sh v2.3 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
+# panel.sh v2.4 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
 DIR=/tmp/panel; VER=/tmp/.verdict; TXT=/tmp/.body; SHORT=/tmp/.short
 GW=192.168.100.1; LOG=/tmp/oscam.log; SUP=/tmp/oscam_supervisor.log
 mkdir -p "$DIR"; : > "$VER"; : > "$TXT"; : > "$SHORT"
@@ -70,6 +70,7 @@ hdr "CRON"; crontab -l 2>/dev/null >> "$TXT"
 MASK='s/(password|pass|pwd|token|secret)[^ =]*[[:space:]]*=[[:space:]]*[^[:space:]]*/\1 = <zamaskowane>/Ig'
 PL="$DIR/pliki"; rm -rf "$PL"; mkdir -p "$PL"; : > "$DIR/pliki.txt"
 pub(){ [ -f "$1" ] || return 0
+  case "$(basename "$1")" in *.bak|*.bak.*|*~) return 0 ;; esac
   B=$(basename "$1"); SZ=$(wc -c < "$1" 2>/dev/null); DT=$(date -r "$1" '+%Y-%m-%d %H:%M' 2>/dev/null)
   [ -z "$DT" ] && DT="?"
   if [ "${SZ:-0}" -gt 200000 ]; then N="$B.ostatnie2000.txt"; tail -n 2000 "$1" 2>/dev/null | sed -E "$MASK" > "$PL/$N"
@@ -77,7 +78,8 @@ pub(){ [ -f "$1" ] || return 0
   printf '%s|%s|%s|%s|%s\n' "$2" "$B" "$SZ" "$DT" "$N" >> "$DIR/pliki.txt"; }
 for f in /usr/local/sbin/*.sh /usr/local/sbin/*.py; do pub "$f" "Skrypty"; done
 for f in /etc/tuxbox/config/oscam-emu/*; do pub "$f" "OSCam"; done
-for f in /etc/oscam_auto.conf /tmp/oscam.log /tmp/oscam_supervisor.log /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log; do pub "$f" "Logi"; done
+pub /etc/oscam_auto.conf "Konfig"
+for f in /tmp/oscam.log /tmp/oscam_supervisor.log /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log; do pub "$f" "Logi"; done
 PN=$(wc -l < "$DIR/pliki.txt" 2>/dev/null); PN=${PN:-0}
 hdr "PLIKI"; awk -F'|' '{print $1" | "$2" | "$3" B | "$4}' "$DIR/pliki.txt" >> "$TXT" 2>/dev/null
 sed -E "$MASK" "$TXT" > "$DIR/raport.txt" 2>/dev/null
