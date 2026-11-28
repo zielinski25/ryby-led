@@ -1,5 +1,5 @@
 #!/bin/sh
-# panel.sh v2.0 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
+# panel.sh v2.2 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
 DIR=/tmp/panel; VER=/tmp/.verdict; TXT=/tmp/.body; SHORT=/tmp/.short
 GW=192.168.100.1; LOG=/tmp/oscam.log; SUP=/tmp/oscam_supervisor.log
 mkdir -p "$DIR"; : > "$VER"; : > "$TXT"; : > "$SHORT"
@@ -62,7 +62,7 @@ t "kernel: $(uname -r)"; free >> "$TXT" 2>/dev/null; df -h / /tmp >> "$TXT" 2>/d
 hdr "SIEC"; t "operstate: $OP"; t "ip: ${IPAD:-brak}"; t "brama: $GW (ok=$GWOK, internet=$INET)"
 ip route >> "$TXT" 2>/dev/null; grep eth0 /proc/net/dev >> "$TXT" 2>/dev/null
 hdr "FLAPY"; tail -10 /tmp/link_events.log >> "$TXT" 2>/dev/null; tail -10 /tmp/power_events.log >> "$TXT" 2>/dev/null; tail -10 /tmp/wake_guard.log >> "$TXT" 2>/dev/null
-ECMSUM=$(echo "$ECMV" | awk 'NF{a[++n]=$1} END{if(n) printf "min=%s med=%s max=%s n=%s",a[1],a[int((n+1)/2)],a[n],n; else printf "brak odczytow"}')
+ECMSUM=$(echo "$ECMV" | grep . | sort -n | awk 'NF{a[++n]=$1} END{if(n) printf "min=%s med=%s max=%s n=%s",a[1],a[int((n+1)/2)],a[n],n; else printf "brak odczytow"}')
 hdr "OSCAM"; t "proces: ${OSPID:-brak}"; t "ECM ostatni: ${LASTECM:-brak}"; t "ECM: $ECMSUM"; t "ECM lacznie: $(grep -c '(ecm)' "$LOG" 2>/dev/null)"
 hdr "MONITOR"; grep "START v" "$SUP" 2>/dev/null | tail -1 >> "$TXT"
 t "restarty: dzis=$RSTD calosc=$RST | guard=$GRD"
