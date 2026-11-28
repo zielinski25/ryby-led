@@ -169,8 +169,8 @@ printf '</pre></div></details>\n'
 printf '<details><summary>Technika <span>skrot</span></summary><div class="body"><textarea id="short" readonly>\n'
 cat "$SHORT" 2>/dev/null
 printf '</textarea><p class="cl">Pliki: <a href="raport.txt" style="color:#5aa9ff">raport.txt</a> &middot; <a href="raport_short.txt" style="color:#5aa9ff">raport_short.txt</a></p></div></details>\n'
-printf '<div class="bar"><button class="primary" onclick="cp()">Kopiuj dla technika</button><a href="raport_short.txt">Skrot</a><a href="raport.txt">Pelny</a></div>\n'
-printf '<script>function cp(){var t=document.getElementById("short");t.select();try{document.execCommand("copy");alert("Skopiowane");}catch(e){alert("Zaznacz i skopiuj recznie");}}%s\n' '</script>'
+printf '<textarea id="cpb" style="position:fixed;left:-9999px;top:0;width:10px;height:10px;opacity:0"></textarea><div class="bar"><button id="cpy" class="primary" onclick="cp()">Kopiuj dla technika</button><a href="raport_short.txt">Skrot</a><a href="raport.txt">Pelny</a></div>\n'
+printf '<script>function cp(){var y=window.scrollY,t=document.getElementById("cpb"),s=document.getElementById("short"),b=document.getElementById("cpy"),ok=false;t.value=s.value;try{t.focus({preventScroll:true});}catch(e){t.focus();}t.select();try{t.setSelectionRange(0,999999);}catch(e){}try{ok=document.execCommand("copy");}catch(e){ok=false;}window.scrollTo(0,y);if(ok){b.textContent="Skopiowane";}else{s.parentNode.parentNode.open=true;try{s.focus({preventScroll:true});}catch(e){}s.select();b.textContent="Zaznaczono - przytrzymaj i Kopiuj";}setTimeout(function(){b.textContent="Kopiuj dla technika";},2000);}%s\n' '</script>'
 printf '</div></body></html>\n'
 } >> "$H"
 
