@@ -77,7 +77,7 @@ pub(){ [ -f "$1" ] || return 0
   printf '%s|%s|%s|%s|%s\n' "$2" "$B" "$SZ" "$DT" "$N" >> "$DIR/pliki.txt"; }
 for f in /usr/local/sbin/*.sh /usr/local/sbin/*.py; do pub "$f" "Skrypty"; done
 for f in /etc/tuxbox/config/oscam-emu/*; do pub "$f" "OSCam"; done
-for f in /tmp/oscam.log /tmp/oscam_supervisor.log /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log; do pub "$f" "Logi"; done
+for f in /etc/oscam_auto.conf /tmp/oscam.log /tmp/oscam_supervisor.log /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log; do pub "$f" "Logi"; done
 PN=$(wc -l < "$DIR/pliki.txt" 2>/dev/null); PN=${PN:-0}
 hdr "PLIKI"; awk -F'|' '{print $1" | "$2" | "$3" B | "$4}' "$DIR/pliki.txt" >> "$TXT" 2>/dev/null
 sed -E "$MASK" "$TXT" > "$DIR/raport.txt" 2>/dev/null
