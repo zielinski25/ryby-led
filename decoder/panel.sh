@@ -1,5 +1,5 @@
 #!/bin/sh
-# panel.sh v2.2 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
+# panel.sh v2.3 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
 DIR=/tmp/panel; VER=/tmp/.verdict; TXT=/tmp/.body; SHORT=/tmp/.short
 GW=192.168.100.1; LOG=/tmp/oscam.log; SUP=/tmp/oscam_supervisor.log
 mkdir -p "$DIR"; : > "$VER"; : > "$TXT"; : > "$SHORT"
@@ -67,7 +67,19 @@ hdr "OSCAM"; t "proces: ${OSPID:-brak}"; t "ECM ostatni: ${LASTECM:-brak}"; t "E
 hdr "MONITOR"; grep "START v" "$SUP" 2>/dev/null | tail -1 >> "$TXT"
 t "restarty: dzis=$RSTD calosc=$RST | guard=$GRD"
 hdr "CRON"; crontab -l 2>/dev/null >> "$TXT"
-MASK='s/(pass|password|pwd|token|secret)[^ ]*=[^ ]*/\1=<ukryte>/Ig'
+MASK='s/(password|pass|pwd|token|secret)[^ =]*[[:space:]]*=[[:space:]]*[^[:space:]]*/\1 = <zamaskowane>/Ig'
+PL="$DIR/pliki"; rm -rf "$PL"; mkdir -p "$PL"; : > "$DIR/pliki.txt"
+pub(){ [ -f "$1" ] || return 0
+  B=$(basename "$1"); SZ=$(wc -c < "$1" 2>/dev/null); DT=$(date -r "$1" '+%Y-%m-%d %H:%M' 2>/dev/null)
+  [ -z "$DT" ] && DT="?"
+  if [ "${SZ:-0}" -gt 200000 ]; then N="$B.ostatnie2000.txt"; tail -n 2000 "$1" 2>/dev/null | sed -E "$MASK" > "$PL/$N"
+  else N="$B.txt"; sed -E "$MASK" "$1" 2>/dev/null > "$PL/$N"; fi
+  printf '%s|%s|%s|%s|%s\n' "$2" "$B" "$SZ" "$DT" "$N" >> "$DIR/pliki.txt"; }
+for f in /usr/local/sbin/*.sh /usr/local/sbin/*.py; do pub "$f" "Skrypty"; done
+for f in /etc/tuxbox/config/oscam-emu/*; do pub "$f" "OSCam"; done
+for f in /tmp/oscam.log /tmp/oscam_supervisor.log /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log; do pub "$f" "Logi"; done
+PN=$(wc -l < "$DIR/pliki.txt" 2>/dev/null); PN=${PN:-0}
+hdr "PLIKI"; awk -F'|' '{print $1" | "$2" | "$3" B | "$4}' "$DIR/pliki.txt" >> "$TXT" 2>/dev/null
 sed -E "$MASK" "$TXT" > "$DIR/raport.txt" 2>/dev/null
 {
   echo "ZGEMMA H8.2H - SKROT TECHNICZNY  $NOW"; echo ""
@@ -121,6 +133,10 @@ textarea{width:100%;height:86px;background:#0b1017;color:#e8eef5;border:1px soli
 .bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 12px;background:rgba(11,16,23,.95);border-top:1px solid #22303f;backdrop-filter:blur(6px)}
 .bar button,.bar a{flex:1;padding:12px 4px;border-radius:12px;border:1px solid #22303f;background:#131a24;color:#e8eef5;font-size:12px;text-align:center;text-decoration:none;font-family:inherit}
 .bar button.primary{background:#1d4ed8;border-color:#1d4ed8;color:#fff;font-weight:600}
+.pl a{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #22303f;color:#e8eef5;text-decoration:none;font-size:12.5px}
+.pl a:last-child{border-bottom:0}
+.pl a span{color:#8a97a5;font-size:10.5px;white-space:nowrap}
+.pl b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 </style></head><body><div class="wrap">
 H1
 
@@ -166,6 +182,11 @@ printf '<details><summary>Naprawy i wybudzenia <span>%s restart.</span></summary
 tail -8 /tmp/wake_guard.log 2>/dev/null
 tail -5 /tmp/power_events.log 2>/dev/null
 printf '</pre></div></details>\n'
+printf '<details><summary>Pliki <span>%s</span></summary><div class="body"><p class="cl">Kliknij nazwe, zeby pobrac kopie. Hasla i tokeny sa zamaskowane.</p><div class="pl">\n' "$PN"
+while IFS='|' read -r PG PB PSZ PDT PNK; do
+  printf '<a href="pliki/%s"><b>%s</b><span>%s B &middot; %s</span></a>\n' "$PNK" "$PB" "$PSZ" "$PDT"
+done < "$DIR/pliki.txt"
+printf '</div></div></details>\n'
 printf '<details><summary>Technika <span>skrot</span></summary><div class="body"><textarea id="short" readonly>\n'
 cat "$SHORT" 2>/dev/null
 printf '</textarea><p class="cl">Pliki: <a href="raport.txt" style="color:#5aa9ff">raport.txt</a> &middot; <a href="raport_short.txt" style="color:#5aa9ff">raport_short.txt</a></p></div></details>\n'
