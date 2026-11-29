@@ -1,5 +1,5 @@
 #!/bin/sh
-# check_all.sh v1.1 (2026-11-29) - jeden przebieg kontrolny dla Zgemma H8.2H
+# check_all.sh v1.2 (2026-11-29) - jeden przebieg kontrolny dla Zgemma H8.2H
 # Uruchomienie: check_all.sh            (albo z Telegrama:  ! check_all.sh)
 # Nic nie zmienia: tylko czyta /proc, logi, konfig i pyta OSCam WebIF.
 
@@ -69,12 +69,13 @@ case " $LT " in *" 1FA3 "*) bl "8099 nasluchuje - stary raport_www (zombie), ubi
 
 # ---------- PROCESY ----------
 sec "PROCESY (przez /proc, bo BusyBox ps obcina CMD)"
-MON=""; SUPP=""; BOT=""; WWW=""
+MON=""; SUPP=""; BOT=""; WWW=""; CD=""
 for f in /proc/[0-9]*/cmdline; do
   C=$(tr '\0' ' ' < "$f" 2>/dev/null)
   P=${f#/proc/}; P=${P%/cmdline}
   case "$C" in
     *oscam_monitor.py*)    MON="$MON $P" ;;
+    *collect_deploy*)      CD="$CD $P" ;;
     *oscam_supervisor.sh*) SUPP="$SUPP $P" ;;
     *tg_bot.py*)           BOT="$BOT $P" ;;
     *http.server*)
@@ -83,7 +84,15 @@ for f in /proc/[0-9]*/cmdline; do
   esac
 done
 [ -n "$MON" ] && ok "monitor OSCam dziala (PID$MON)" || bl "monitor OSCam NIE dziala"
-[ -n "$SUPP" ] && ok "supervisor dziala (PID$SUPP)" || uw "supervisor NIE dziala - uruchom: supervisor_keep.sh"
+SEC_CRON=$(crontab -l 2>/dev/null | grep -c "oscam_supervisor.sh check")
+if [ -n "$SUPP" ]; then
+  ok "supervisor dziala jako demon (PID$SUPP)"
+elif [ "${SEC_CRON:-0}" -gt 0 ]; then
+  ok "supervisor: tryb cron (check co 5 min, wpis w cronie jest)"
+else
+  uw "supervisor: brak procesu i brak wpisu w cronie"
+fi
+[ -n "$CD" ] && ok "collect_deploy dziala (PID$CD)" || uw "collect_deploy nie dziala"
 WN=$(echo $WWW | wc -w)
 if [ "$WN" = "1" ]; then
   case "$WWW" in *:8080) ok "serwer WWW panelu dziala (PID$WWW)" ;; *) uw "serwer WWW na innym porcie (PID$WWW)" ;; esac
