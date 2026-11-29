@@ -1,5 +1,5 @@
 #!/bin/sh
-# check_all.sh v1.0 (2026-11-29) - jeden przebieg kontrolny dla Zgemma H8.2H
+# check_all.sh v1.1 (2026-11-29) - jeden przebieg kontrolny dla Zgemma H8.2H
 # Uruchomienie: check_all.sh            (albo z Telegrama:  ! check_all.sh)
 # Nic nie zmienia: tylko czyta /proc, logi, konfig i pyta OSCam WebIF.
 
@@ -59,33 +59,42 @@ if [ "$EST" -gt 0 ]; then ok "polaczenia HTTPS (443): $EST"; else uw "brak polac
 
 # ---------- PORTY ----------
 sec "PORTY"
-LT=$(awk 'NR>1 && $4=="0A"{split($2,a,":"); print a[2]}' /proc/net/tcp 2>/dev/null | sort -u | tr '\n' ' ')
-line "nasluchuje (hex): ${LT:-brak}"
+LT=$( { awk 'NR>1 && $4=="0A"{split($2,a,":"); print a[2]}' /proc/net/tcp  2>/dev/null
+        awk 'NR>1 && $4=="0A"{split($2,a,":"); print a[2]}' /proc/net/tcp6 2>/dev/null; } | sort -u | tr '\n' ' ')
+line "nasluchuje (hex, IPv4+IPv6): ${LT:-brak}"
 case " $LT " in *" 1F90 "*) ok "8080 panel WWW nasluchuje" ;; *) uw "8080 panel NIE nasluchuje" ;; esac
 case " $LT " in *" 22B8 "*) ok "8888 OSCam WebIF nasluchuje" ;; *) uw "8888 WebIF NIE nasluchuje" ;; esac
 case " $LT " in *" 223D "*) bl "8765 ZMARTWYCHWSTAL - powinien byc martwy" ;; *) ok "8765 martwy (tak ma byc)" ;; esac
-case " $LT " in *" 1FA3 "*) line "  8099 (wycofany) nasluchuje - do usuniecia" ;; esac
+case " $LT " in *" 1FA3 "*) bl "8099 nasluchuje - stary raport_www (zombie), ubic" ;; *) ok "8099 martwy (tak ma byc)" ;; esac
 
 # ---------- PROCESY ----------
 sec "PROCESY (przez /proc, bo BusyBox ps obcina CMD)"
-MON=""; SUP_PID=""; BOT=""; WWW=""
+MON=""; SUPP=""; BOT=""; WWW=""
 for f in /proc/[0-9]*/cmdline; do
   C=$(tr '\0' ' ' < "$f" 2>/dev/null)
   P=${f#/proc/}; P=${P%/cmdline}
   case "$C" in
-    *oscam_monitor.py*) MON="$MON $P" ;;
-    *oscam_supervisor.sh*) SUP_PID="$SUP_PID $P" ;;
-    *tg_bot.py*) BOT="$BOT $P" ;;
-    *http.server*) WWW="$WWW $P" ;;
+    *oscam_monitor.py*)    MON="$MON $P" ;;
+    *oscam_supervisor.sh*) SUPP="$SUPP $P" ;;
+    *tg_bot.py*)           BOT="$BOT $P" ;;
+    *http.server*)
+      PRT=$(echo "$C" | awk '{for(i=1;i<=NF;i++) if($i=="http.server") print $(i+1)}')
+      WWW="$WWW $P:$PRT" ;;
   esac
 done
 [ -n "$MON" ] && ok "monitor OSCam dziala (PID$MON)" || bl "monitor OSCam NIE dziala"
-[ -n "$SUP_PID" ] && ok "supervisor dziala (PID$SUP_PID)" || uw "supervisor nie dziala"
-[ -n "$WWW" ] && ok "serwer WWW panelu dziala (PID$WWW)" || uw "serwer WWW panelu nie dziala"
+[ -n "$SUPP" ] && ok "supervisor dziala (PID$SUPP)" || uw "supervisor NIE dziala - uruchom: supervisor_keep.sh"
+WN=$(echo $WWW | wc -w)
+if [ "$WN" = "1" ]; then
+  case "$WWW" in *:8080) ok "serwer WWW panelu dziala (PID$WWW)" ;; *) uw "serwer WWW na innym porcie (PID$WWW)" ;; esac
+elif [ "$WN" = "0" ]; then uw "serwer WWW panelu nie dziala"
+else uw "$WN serwery WWW: PID$WWW (powinien byc jeden, na 8080)"; fi
 BN=$(echo $BOT | wc -w)
 if [ "$BN" = "1" ]; then ok "bot Telegram: 1 instancja (PID$BOT)"
 elif [ "$BN" = "0" ]; then bl "bot Telegram NIE dziala"
 else uw "bot Telegram: $BN instancje (PID$BOT) - powinna byc jedna"; fi
+OOM=$(awk '/^oom_kill /{print $2}' /proc/vmstat 2>/dev/null)
+[ "${OOM:-0}" = "0" ] && ok "OOM killer nie zadzialal" || uw "OOM killer zabil proces $OOM razy (brak swapu!)"
 
 # ---------- OSCAM ----------
 sec "OSCAM"
@@ -128,6 +137,8 @@ case "$ST" in
   *) uw "selftest: $(echo "$ST" | head -1)" ;;
 esac
 ERRB=$(grep -c "HTTP 4\|petla:" /tmp/tg_bot.log 2>/dev/null)
+DUP=$(grep -c "Inna kopia" /tmp/tg_bot.log 2>/dev/null); DNS=$(grep -c "ERR getUpdates" /tmp/tg_bot.log 2>/dev/null)
+line "log bota: $((DUP)) wpisow 'inna kopia' (cron co 5 min), $((DNS)) bledow DNS (standby)"
 [ "${ERRB:-0}" = "0" ] && ok "log bota bez bledow HTTP" || uw "bledy w logu bota: $ERRB"
 line "ostatnie polecenie z Telegrama:"
 tail -2 /tmp/tg_sh.log 2>/dev/null | sed 's/^/    /'
