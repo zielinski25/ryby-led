@@ -61,8 +61,8 @@ PYEOF
   fi
   if [ -z "$P" ]; then
     case "$CODE" in
-      200) bad "BRAK httppwd, a WebIF odpowiedzial 200 - panel jest OTWARTY BEZ HASLA" ;;
-      *)   bad "brak httppwd w $CONF (WebIF bez hasla)" ;;
+      200) ok "WebIF bez hasla - otwarty (swiadoma decyzja wlasciciela, HTTP 200)" ;;
+      *)   ok "WebIF bez hasla (swiadoma decyzja wlasciciela)" ;;
     esac
   elif [ ${#P} -lt 8 ]; then
     bad "httppwd ma tylko ${#P} znakow - wyglada na stare/krotkie"
