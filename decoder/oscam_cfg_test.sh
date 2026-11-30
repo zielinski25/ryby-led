@@ -1,0 +1,127 @@
+#!/bin/sh
+# oscam_cfg_test.sh v1.0 (2026-11-30) - bezpieczna zmiana JEDNEGO ustawienia w oscam.conf
+#
+# Uzycie:
+#   oscam_cfg_test.sh types                 -> jakie boxtype zna Twoja binarka (tylko czyta)
+#   oscam_cfg_test.sh show                  -> aktualne boxtype / extended_cw_api (tylko czyta)
+#   oscam_cfg_test.sh boxtype dreambox      -> kopia, zmiana, restart, weryfikacja, auto-powrot
+#   oscam_cfg_test.sh revert                -> powrot do najstarszej kopii
+#   oscam_cfg_test.sh list                  -> lista kopii
+#
+# Zasady: zmienia TYLKO wskazana linie; jesli jej nie ma - konczy bez zmian;
+#         jesli OSCam nie wstanie po restarcie - sam przywraca kopie.
+
+CONF="${CONF:-/etc/tuxbox/config/oscam-emu/oscam.conf}"
+LOG="${LOG:-/tmp/oscam.log}"
+RESTART="${RESTART:-/usr/local/sbin/softcam_restart_safe.sh}"
+BIN="${BIN:-/usr/bin/oscam-emu}"
+WAIT="${WAIT:-20}"
+PIDCMD="${PIDCMD:-pidof oscam oscam-emu oscam-smod}"
+STRINGS="${STRINGS:-/tmp/.oscam_strings}"
+
+pid(){ $PIDCMD 2>/dev/null; }
+cnt(){ grep -c "$1" "$LOG" 2>/dev/null; }
+val(){ grep "^[[:space:]]*$1[[:space:]]*=" "$CONF" 2>/dev/null | tail -1 | sed 's/.*=[[:space:]]*//' | tr -d ' \r'; }
+
+mkstrings(){
+  if [ ! -s "$STRINGS" ] && [ -f "$BIN" ]; then
+    tr -c '[:print:]' '\n' < "$BIN" 2>/dev/null | grep -v "^$" | sort -u > "$STRINGS" 2>/dev/null
+  fi
+}
+
+case "$1" in
+  types)
+    mkstrings
+    echo "== boxtype znane tej binarce =="
+    for b in auto dreambox dbox2 dbox2_old duolabs tripledragon dm800 cslink generic hisilicon azbox enigma2; do
+      grep -qx "$b" "$STRINGS" 2>/dev/null && echo "  [tak] $b"
+    done
+    echo "  (lista pliku: $STRINGS)"
+    exit 0
+    ;;
+  show)
+    echo "== stan biezacy =="
+    echo "  boxtype         : $(val boxtype)"
+    echo "  extended_cw_api : $(val extended_cw_api)"
+    echo "  pmt_mode        : $(val pmt_mode)"
+    echo "  request_mode    : $(val request_mode)"
+    echo "  ECM found       : $(cnt 'found (')"
+    echo "  blad ca0        : $(cnt "Can't open device")"
+    echo "  PID OSCam       : $(pid)"
+    exit 0
+    ;;
+  list)
+    echo "== kopie $CONF =="
+    for f in $(ls -1t "$CONF".bak.* 2>/dev/null); do
+      echo "  $f"
+      echo "     boxtype=$(grep "^[[:space:]]*boxtype" "$f" | tail -1 | sed 's/.*=[[:space:]]*//')  cw_api=$(grep "^[[:space:]]*extended_cw_api" "$f" | tail -1 | sed 's/.*=[[:space:]]*//')"
+    done
+    exit 0
+    ;;
+  revert)
+    B=$(ls -1t "$CONF".bak.* 2>/dev/null | tail -1)
+    if [ -z "$B" ]; then echo "BLAD: brak kopii"; exit 1; fi
+    echo "przywracam najstarsza kopie: $B"
+    cp "$B" "$CONF" || exit 1
+    "$RESTART"; sleep 10
+    echo "  boxtype=$(val boxtype)  cw_api=$(val extended_cw_api)  PID=$(pid)"
+    exit 0
+    ;;
+esac
+
+NAME="$1"; VAL="$2"
+if [ -z "$NAME" ] || [ -z "$VAL" ]; then
+  echo "uzycie: $0 {types|show|list|revert} | $0 <klucz> <wartosc>"
+  exit 1
+fi
+if [ ! -f "$CONF" ]; then echo "BLAD: brak $CONF"; exit 1; fi
+if ! grep -q "^[[:space:]]*$NAME[[:space:]]*=" "$CONF"; then
+  echo "BLAD: w $CONF nie ma ustawienia '$NAME' - nie zgaduje"
+  exit 1
+fi
+if [ "$NAME" = "boxtype" ]; then
+  mkstrings
+  if [ -s "$STRINGS" ] && ! grep -qx "$VAL" "$STRINGS"; then
+    echo "BLAD: binarka $BIN nie zna boxtype='$VAL' - nie zmieniam"
+    echo "      sprawdz: $0 types"
+    exit 1
+  fi
+fi
+
+echo "== 1. PRZED =="
+echo "  $NAME = $(val $NAME)   (ECM: $(cnt 'found (') , ca0: $(cnt "Can't open device"))"
+
+BK="$CONF.bak.$(date +%H%M%S)"
+cp "$CONF" "$BK" || { echo "BLAD: kopia sie nie udala"; exit 1; }
+echo "== 2. kopia: $BK =="
+
+echo "== 3. zmiana $NAME -> $VAL =="
+sed "s/^[[:space:]]*$NAME[[:space:]]*=.*/$NAME = $VAL/" "$CONF" > /tmp/oscam.conf.new 2>/dev/null
+if ! grep -q "^[[:space:]]*$NAME[[:space:]]*=[[:space:]]*$VAL[[:space:]]*$" /tmp/oscam.conf.new; then
+  echo "BLAD: podmiana nie wyszla - przywracam kopie"
+  cp "$BK" "$CONF"; exit 1
+fi
+cp /tmp/oscam.conf.new "$CONF"
+echo "  teraz: $(val $NAME)"
+
+echo "== 4. restart =="
+"$RESTART"
+sleep "$WAIT"
+
+P=$(pid)
+echo "== 5. PID po restarcie: ${P:-BRAK} =="
+if [ -z "$P" ]; then
+  echo "  !!! OSCam nie wstal -> przywracam $BK"
+  cp "$BK" "$CONF"; "$RESTART"; sleep 15
+  echo "  przywrocono; PID: $(pid)"
+  exit 1
+fi
+
+echo "== 6. PO =="
+echo "  $NAME = $(val $NAME)"
+echo "  ECM found: $(cnt 'found (')   (przed: patrz punkt 1)"
+echo "  blad ca0 : $(cnt "Can't open device")"
+echo "== 7. ogon logu =="
+tail -6 "$LOG" 2>/dev/null | cut -c1-130
+echo ""
+echo "powrot: $0 revert      podglad: $0 show"
