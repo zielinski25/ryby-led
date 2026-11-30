@@ -753,13 +753,83 @@ void CardReader::openAndPrintFile(const char *name) {
     myfile.close();
   }
 
-  // Użyj bounding box z nagłówka, lub cały obszar stołu jako fallback
+  // Użyj bounding box z nagłówka, lub skanuj plik (LAYER_CHANGE) dla OrcaSlicer
   if (have_bbox) {
     minX = hdr_minX; maxX = hdr_maxX; minY = hdr_minY; maxY = hdr_maxY;
     SERIAL_ECHOLNPGM("SD print: bounding box z naglowka X ", hdr_minX, " .. ", hdr_maxX, "  Y ", hdr_minY, " .. ", hdr_maxY);
   } else {
-    minX = MESH_MIN_X; maxX = MESH_MAX_X; minY = MESH_MIN_Y; maxY = MESH_MAX_Y;
-    SERIAL_ECHOLNPGM("SD print: brak bounding box - pomiar 4 narożników stołu");
+    // v31: brak bbox w nagłówku (np. OrcaSlicer 2.5.1) - skanuj plik szukając LAYER_CHANGE i ruchów G1/G0
+    // To zajmuje ułamek sekundy i pozwala zmierzyć tylko obszar modelu, nie cały stół
+    MediaFile *diveDirScan = nullptr;
+    const char * const scanFnameScan = diveToFile(false, diveDirScan, name);
+    if (scanFnameScan && myfile.open(diveDirScan, scanFnameScan, O_READ)) {
+      char line[128];
+      uint16_t idx = 0;
+      int16_t c;
+      bool in_model = false;
+      float raw_minX = 9999.0, raw_maxX = -9999.0, raw_minY = 9999.0, raw_maxY = -9999.0;
+
+      while ((c = myfile.read()) >= 0) {
+        if (c == '\n' || c == '\r') {
+          if (idx > 0) {
+            line[idx] = '\0';
+
+            // 1. Zakończ skanowanie przy końcu druku (end gcode)
+            if (in_model && (strstr(line, "end gcode") || strstr(line, "END G-CODE") || strstr(line, "End of Gcode") || strstr(line, "EXECUTABLE_BLOCK_END") || strstr(line, "M84"))) {
+              break;
+            }
+
+            // 2. Wykryj początek modelu (LAYER_CHANGE dla OrcaSlicer/PrusaSlicer, LAYER:0 dla Cura)
+            if (!in_model && (strstr(line, "LAYER_CHANGE") || strstr(line, "LAYER:0") || strstr(line, "LAYER: 0"))) {
+              in_model = true;
+            }
+
+            // 3. Szukaj G1/G0 ze współrzędnymi X i Y
+            if ((strstr(line, "G1 ") || strstr(line, "G0 "))) {
+              char *px = strstr(line, " X");
+              char *py = strstr(line, " Y");
+              if (px && py) {
+                float x = atof(px + 2);
+                float y = atof(py + 2);
+
+                if (x < raw_minX) raw_minX = x;
+                if (x > raw_maxX) raw_maxX = x;
+                if (y < raw_minY) raw_minY = y;
+                if (y > raw_maxY) raw_maxY = y;
+
+                // Tylko ruchy modelu (po rozpoczęciu warstwy, z dala od linii czyszczącej X <= 4.0)
+                if (in_model && x > 4.0) {
+                  if (x < minX) minX = x;
+                  if (x > maxX) maxX = x;
+                  if (y < minY) minY = y;
+                  if (y > maxY) maxY = y;
+                }
+              }
+            }
+            idx = 0;
+          }
+        } else if (idx < sizeof(line) - 1) {
+          line[idx++] = (char)c;
+        }
+      }
+      myfile.close();
+
+      // Rezerwa, gdyby plik nie miał standardowych komentarzy warstw
+      if (minX > maxX) {
+        minX = raw_minX; maxX = raw_maxX;
+        minY = raw_minY; maxY = raw_maxY;
+      }
+
+      if (minX < maxX && minY < maxY) {
+        SERIAL_ECHOLNPGM("SD print: skan LAYER_CHANGE X ", minX, " .. ", maxX, "  Y ", minY, " .. ", maxY);
+      } else {
+        minX = MESH_MIN_X; maxX = MESH_MAX_X; minY = MESH_MIN_Y; maxY = MESH_MAX_Y;
+        SERIAL_ECHOLNPGM("SD print: brak zakresu X/Y - pomiar calej siatki (fallback)");
+      }
+    } else {
+      minX = MESH_MIN_X; maxX = MESH_MAX_X; minY = MESH_MIN_Y; maxY = MESH_MAX_Y;
+      SERIAL_ECHOLNPGM("SD print: nie mozna otworzyc pliku do skanu - pomiar calej siatki (fallback)");
+    }
   }
 
   #if ENABLED(AUTO_BED_LEVELING_UBL)
