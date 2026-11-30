@@ -24,16 +24,24 @@ cnt(){ grep -c "$1" "$LOG" 2>/dev/null; }
 val(){ grep "^[[:space:]]*$1[[:space:]]*=" "$CONF" 2>/dev/null | tail -1 | sed 's/.*=[[:space:]]*//' | tr -d ' \r'; }
 
 mkstrings(){
-  if [ ! -s "$STRINGS" ] && [ -f "$BIN" ]; then
-    tr -c '[:print:]' '\n' < "$BIN" 2>/dev/null | grep -v "^$" | sort -u > "$STRINGS" 2>/dev/null
-  fi
+  [ -s "$STRINGS" ] && return 0
+  [ -f "$BIN" ] || return 0
+  python3 - "$BIN" "$STRINGS" <<'PYEOF' 2>/dev/null
+import sys, re
+src, dst = sys.argv[1], sys.argv[2]
+data = open(src, 'rb').read()
+words = set()
+for m in re.finditer(rb'[\x20-\x7e]{2,}', data):
+    words.add(m.group(0).decode('latin-1'))
+open(dst, 'w', encoding='latin-1').write('\n'.join(sorted(words)))
+PYEOF
 }
 
 case "$1" in
   types)
     mkstrings
     echo "== boxtype znane tej binarce =="
-    for b in auto dreambox dbox2 dbox2_old duolabs tripledragon dm800 cslink generic hisilicon azbox enigma2; do
+    for b in auto dreambox dbox2 dbox2_old duolabs tripledragon dm800 cslink generic hisilicon pc pc_nodmx azbox enigma2 coolstream; do
       grep -qx "$b" "$STRINGS" 2>/dev/null && echo "  [tak] $b"
     done
     echo "  (lista pliku: $STRINGS)"
