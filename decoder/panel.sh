@@ -1,5 +1,6 @@
 #!/bin/sh
-# panel.sh v2.4 (2026-11-28) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
+# panel.sh v2.5 (2026-11-30) - graficzny panel: pierscien, kafelki, wykres ECM, os czasu
+# v2.5: liczniki restartow/guardu czytane takze z archiwalnych logow ($SUP.bak.*)
 DIR=/tmp/panel; VER=/tmp/.verdict; TXT=/tmp/.body; SHORT=/tmp/.short
 GW=192.168.100.1; LOG=/tmp/oscam.log; SUP=/tmp/oscam_supervisor.log
 mkdir -p "$DIR"; : > "$VER"; : > "$TXT"; : > "$SHORT"
@@ -23,9 +24,9 @@ LASTECM=$(grep "(ecm)" "$LOG" 2>/dev/null | tail -1 | awk '{print $2}')
 TO=$(grep "^$DAY" "$LOG" 2>/dev/null | grep -ci "timeout")
 if [ -n "$MED" ] && [ "$MED" -lt 1000 ]; then MEDS=$(echo "$MED" | awk '{printf "%.2f",$1/1000}' | tr '.' ','); v OK "obraz: odszyfrowuje w ~${MEDS} s"; else MEDS=""; v UWAGA "ECM mediana ${MED:-brak} ms"; fi
 if [ "${TO:-0}" = "0" ]; then v OK "timeouty ECM = 0"; else v UWAGA "timeouty ECM = ${TO}"; fi
-RST=$(grep -c "Restart softcamu" "$SUP" 2>/dev/null); RST=${RST:-0}
-RSTD=$(grep "Restart softcamu" "$SUP" 2>/dev/null | grep -c "$DAY"); RSTD=${RSTD:-0}
-GRD=$(grep -c "siec padnieta" "$SUP" 2>/dev/null); GRD=${GRD:-0}
+RST=$(cat "$SUP" "$SUP".bak.* 2>/dev/null | grep -c "Restart softcamu"); RST=${RST:-0}
+RSTD=$(cat "$SUP" "$SUP".bak.* 2>/dev/null | grep "Restart softcamu" | grep -c "$DAY"); RSTD=${RSTD:-0}
+GRD=$(cat "$SUP" "$SUP".bak.* 2>/dev/null | grep -c "siec padnieta"); GRD=${GRD:-0}
 if [ "$RSTD" = "0" ]; then v OK "0 restartow softcamu dzis"; else v UWAGA "restarty softcamu dzis: $RSTD"; fi
 if [ -f /tmp/wake_state ]; then
   AGE=$(( $(date +%s) - $(stat -c %Y /tmp/wake_state 2>/dev/null || echo 0) ))
