@@ -24,8 +24,9 @@ cnt(){ grep -c "$1" "$LOG" 2>/dev/null; }
 val(){ grep "^[[:space:]]*$1[[:space:]]*=" "$CONF" 2>/dev/null | tail -1 | sed 's/.*=[[:space:]]*//' | tr -d ' \r'; }
 
 mkstrings(){
-  [ -s "$STRINGS" ] && return 0
   [ -f "$BIN" ] || return 0
+  if [ -s "$STRINGS" ] && grep -qx "generic" "$STRINGS" 2>/dev/null; then return 0; fi
+  rm -f "$STRINGS"
   python3 - "$BIN" "$STRINGS" <<'PYEOF' 2>/dev/null
 import sys, re
 src, dst = sys.argv[1], sys.argv[2]
@@ -38,6 +39,13 @@ PYEOF
 }
 
 case "$1" in
+  strings)
+    mkstrings
+    echo "== podglad cache $STRINGS =="
+    echo "  linii: $(grep -c '' "$STRINGS" 2>/dev/null)"
+    grep -x -e generic -e pc -e dreambox -e hisilicon -e auto "$STRINGS" 2>/dev/null | sed 's/^/  trafienie: /'
+    exit 0
+    ;;
   types)
     mkstrings
     echo "== boxtype znane tej binarce =="
@@ -89,10 +97,18 @@ if ! grep -q "^[[:space:]]*$NAME[[:space:]]*=" "$CONF"; then
 fi
 if [ "$NAME" = "boxtype" ]; then
   mkstrings
-  if [ -s "$STRINGS" ] && ! grep -qx "$VAL" "$STRINGS"; then
-    echo "BLAD: binarka $BIN nie zna boxtype='$VAL' - nie zmieniam"
-    echo "      sprawdz: $0 types"
-    exit 1
+  if [ -s "$STRINGS" ] && grep -qx "generic" "$STRINGS" 2>/dev/null; then
+    if ! grep -qx "$VAL" "$STRINGS"; then
+      if [ "${FORCE:-0}" = "1" ]; then
+        echo "UWAGA: '$VAL' nie ma na liscie napisow, ale FORCE=1 -> zmieniam (auto-powrot w razie problemu)"
+      else
+        echo "BLAD: binarka $BIN nie zna boxtype='$VAL' - nie zmieniam"
+        echo "      sprawdz liste: $0 types        wymus: FORCE=1 $0 boxtype $VAL"
+        exit 1
+      fi
+    fi
+  else
+    echo "UWAGA: nie udalo sie odczytac listy napisow z $BIN - zmieniam z auto-powrotem"
   fi
 fi
 
