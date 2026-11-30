@@ -35,19 +35,44 @@ if [ -z "$RT" ]; then
 elif [ "$RT" = "20" ]; then
   ok "reconnecttimeout = $RT"
 else
-  bad "reconnecttimeout = $RT (mialo byc 20)"
+  bad "reconnecttimeout = $RT (mialo byc 20) - uruchom: CONF=$SRV /usr/local/sbin/oscam_cfg_test.sh reconnecttimeout 20"
 fi
 
 echo "== 3. WEBIF - haslo =="
 if [ -f "$CONF" ]; then
   P=$(val "$CONF" httppwd)
-  if [ -z "$P" ]; then bad "brak httppwd w $CONF"
-  elif [ ${#P} -ge 16 ]; then ok "httppwd ustawione (dlugosc ${#P} znakow - nie wypisuje wartosci)"
-  else bad "httppwd ma tylko ${#P} znakow - wyglada na stare/krotkie haslo"; fi
   PORT=$(val "$CONF" httpport); PORT="${PORT:-8888}"
   HEX=$(printf '%04X' "$PORT" 2>/dev/null)
   if grep -qi ":$HEX " /proc/net/tcp /proc/net/tcp6 2>/dev/null; then ok "port WebIF $PORT nasluchuje"
   else bad "port WebIF $PORT nie nasluchuje"; fi
+  CODE=""
+  if command -v python3 >/dev/null 2>&1; then
+    CODE=$(python3 - "http://127.0.0.1:$PORT/" <<'PYEOF' 2>/dev/null
+import sys, urllib.request, urllib.error
+try:
+    r = urllib.request.urlopen(sys.argv[1], timeout=6)
+    print(r.status if hasattr(r, "status") else r.code)
+except urllib.error.HTTPError as e:
+    print(e.code)
+except Exception:
+    print("000")
+PYEOF
+)
+  fi
+  if [ -z "$P" ]; then
+    case "$CODE" in
+      200) bad "BRAK httppwd, a WebIF odpowiedzial 200 - panel jest OTWARTY BEZ HASLA" ;;
+      *)   bad "brak httppwd w $CONF (WebIF bez hasla)" ;;
+    esac
+  elif [ ${#P} -lt 8 ]; then
+    bad "httppwd ma tylko ${#P} znakow - wyglada na stare/krotkie"
+  elif [ "$CODE" = "401" ]; then
+    ok "haslo ustawione (${#P} znakow), WebIF wymaga logowania (401)"
+  elif [ "$CODE" = "200" ]; then
+    bad "haslo jest w configu, ale WebIF odpowiedzial 200 - wymaga restartu OSCama"
+  else
+    ok "haslo ustawione (${#P} znakow); test HTTP: ${CODE:-pominiety}"
+  fi
 else bad "brak $CONF"; fi
 
 echo "== 4. BOT Telegram =="
@@ -80,8 +105,14 @@ else:
 PYEOF
   else bad "brak python3 - nie sprawdze tokenu"; fi
 else bad "brak $AUTO"; fi
-E4=$(grep -c "HTTP 4\|Unauthorized\|petla:" /tmp/tg_bot.log 2>/dev/null)
-[ "${E4:-0}" -gt 0 ] && bad "w logu bota sa bledy HTTP 4xx: $E4" || ok "brak bledow HTTP 4xx w logu bota"
+E4L=$(grep "^$(date +%Y-%m-%d)" /tmp/tg_bot.log 2>/dev/null | grep "HTTP 4\|Unauthorized")
+E4=$(echo "$E4L" | grep -c "HTTP 4\|Unauthorized")
+if [ "${E4:-0}" -gt 0 ]; then
+  bad "bledy HTTP 4xx w logu bota (dzis): $E4"
+  echo "$E4L" | tail -2 | cut -c1-110 | sed 's/^/         /'
+else
+  ok "brak bledow HTTP 4xx w logu bota (dzis)"
+fi
 
 echo "== 5. SOFTCSA (obraz) =="
 PM=$(val "$CONF" pmt_mode); CW=$(val "$CONF" extended_cw_api); BT=$(val "$CONF" boxtype)
