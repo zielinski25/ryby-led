@@ -105,13 +105,24 @@ else:
 PYEOF
   else bad "brak python3 - nie sprawdze tokenu"; fi
 else bad "brak $AUTO"; fi
-E4L=$(grep "^$(date +%Y-%m-%d)" /tmp/tg_bot.log 2>/dev/null | grep "HTTP 4\|Unauthorized")
+BSTART=""
+FIRSTP=$(echo $BPID | awk '{print $1}')
+if [ -n "$FIRSTP" ] && [ -d "/proc/$FIRSTP" ]; then
+  BSTART=$(date -r "/proc/$FIRSTP" '+%Y-%m-%d %H:%M:%S' 2>/dev/null)
+fi
+[ -z "$BSTART" ] && BSTART="0000-00-00 00:00:00"
+E4L=$(grep "HTTP 4\|Unauthorized" /tmp/tg_bot.log 2>/dev/null | awk -v s="$BSTART" '($1" "$2) >= s')
 E4=$(echo "$E4L" | grep -c "HTTP 4\|Unauthorized")
 if [ "${E4:-0}" -gt 0 ]; then
-  bad "bledy HTTP 4xx w logu bota (dzis): $E4"
+  bad "bledy HTTP 4xx po starcie obecnego procesu bota ($BSTART): $E4"
   echo "$E4L" | tail -2 | cut -c1-110 | sed 's/^/         /'
 else
-  ok "brak bledow HTTP 4xx w logu bota (dzis)"
+  ok "brak bledow HTTP 4xx od startu bota ($BSTART)"
+fi
+
+E4OLD=$(grep -c "HTTP 4\|Unauthorized" /tmp/tg_bot.log 2>/dev/null)
+if [ "${E4OLD:-0}" -gt "${E4:-0}" ]; then
+  echo "  [INFO] w calym logu bota jest ${E4OLD} wpisow 4xx, z tego $((E4OLD-E4)) sprzed startu obecnego procesu (historia, m.in. po /revoke)"
 fi
 
 echo "== 5. SOFTCSA (obraz) =="
