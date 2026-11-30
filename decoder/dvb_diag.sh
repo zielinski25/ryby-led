@@ -37,16 +37,35 @@ if path:
     except Exception as e:
         print("  BLAD odczytu %s: %s" % (path, e)); sys.exit(0)
 else:
-    url = os.environ.get("WEBIF_URL") or ("http://127.0.0.1:%s/config/dvbapi.html" % os.environ.get("WEBIF_PORT", "8888"))
-    req = urllib.request.Request(url)
+    port = os.environ.get("WEBIF_PORT", "8888")
+    base = os.environ.get("WEBIF_URL") or ("http://127.0.0.1:%s" % port)
+    urls = [base + x for x in ("/config/dvbapi.html", "/config/dvbapi", "/config.html?dvbapi=1", "/dvbapi.html")]
     u, p = os.environ.get("WEBIF_USER") or "", os.environ.get("WEBIF_PASS") or ""
-    if p:
-        req.add_header("Authorization", "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode())
-    try:
-        html = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "replace")
-    except Exception as e:
-        print("  nie udalo sie pobrac %s (%s)" % (url, e))
-        print("  sprawdz httpport/httppwd w [webif] albo httpallowed (czy 127.0.0.1 jest dozwolone)")
+    last = ""
+    for url in urls:
+        req = urllib.request.Request(url)
+        if p:
+            req.add_header("Authorization", "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode())
+        try:
+            page = urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "replace")
+        except Exception as e:
+            last = "%s (%s)" % (url, e); continue
+        if re.search(r'name\s*=\s*["\']boxtype["\']', page, re.I):
+            html = page; break
+        last = "%s (brak pola boxtype)" % url
+        try:
+            open("/tmp/.dvbapi_dump.html", "w").write(page)
+        except Exception:
+            pass
+    if html is None:
+        print("  nie znalazlem listy boxtype: %s" % last)
+        t = re.search(r"<title>(.*?)</title>", page, re.S | re.I) if 'page' in dir() else None
+        if t: print("  tytul strony: %s" % t.group(1).strip()[:60])
+        if 'page' in dir():
+            hits = [x.strip() for x in re.findall(r"[^<>]{0,40}boxtype[^<>]{0,40}", page, re.I)][:5]
+            for h in hits: print("  fragment: %s" % h)
+            print("  zapisalem strone: /tmp/.dvbapi_dump.html")
+        print("  sprawdz httpport/httppwd w [webif] i httpallowed")
         sys.exit(0)
 
 m = re.search(r'<select[^>]*name\s*=\s*"boxtype"[^>]*>(.*?)</select>', html, re.S | re.I)
@@ -93,9 +112,37 @@ who(){
   ls -l /dev/dvb/adapter0/ 2>/dev/null | sed 's/^/  /'
 }
 
+ca(){
+  echo "== czy da sie otworzyc urzadzenia CA (to na nich OSCam ustawia klucz) =="
+  for d in ca0 ca1 ca2 ca3; do
+    dev="/dev/dvb/adapter0/$d"
+    [ -e "$dev" ] || continue
+    if dd if="$dev" of=/dev/null bs=1 count=0 2>/tmp/.dd_err; then
+      echo "  $d: OTWIERA SIE"
+    else
+      echo "  $d: $(tail -1 /tmp/.dd_err 2>/dev/null | sed 's/^dd: //')"
+    fi
+  done
+  rm -f /tmp/.dd_err
+}
+
+sys(){
+  echo "== system =="
+  for f in /etc/image-version /etc/issue; do
+    [ -f "$f" ] && sed 's/^/  /' "$f" 2>/dev/null | head -6
+  done
+  echo "  kernel: $(uname -r 2>/dev/null)  model: $(cat /proc/stb/info/model 2>/dev/null)"
+  echo "  chipset: $(grep -m1 -i 'hardware\|model name' /proc/cpuinfo 2>/dev/null | cut -d: -f2 | sed 's/^ *//')"
+  echo "  oscam: $(ls -l /usr/bin/oscam* 2>/dev/null | awk '{print $NF, $5}' | tr '\n' ' ')"
+  echo "== [dvbapi] w configu =="
+  [ -f "$CONF" ] && awk '/^\[dvbapi\]/{f=1;next} /^\[/{f=0} f && NF' "$CONF" | sed 's/^/  /'
+}
+
 case "$MODE" in
+  ca)    ca ;;
+  sys)   sys ;;
   types) boxtypes ;;
   who)   who ;;
-  all)   who; echo; boxtypes ;;
-  *) echo "uzycie: $0 [types|who|all]"; exit 1 ;;
+  all)   who; echo; ca; echo; sys; echo; boxtypes ;;
+  *) echo "uzycie: $0 [sys|types|who|ca|all]"; exit 1 ;;
 esac

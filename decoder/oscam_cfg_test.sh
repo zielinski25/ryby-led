@@ -23,9 +23,18 @@ pid(){ $PIDCMD 2>/dev/null; }
 cnt(){ grep -c "$1" "$LOG" 2>/dev/null; }
 val(){ grep "^[[:space:]]*$1[[:space:]]*=" "$CONF" 2>/dev/null | tail -1 | sed 's/.*=[[:space:]]*//' | tr -d ' \r'; }
 
+nwords(){
+  n=0
+  [ -s "$STRINGS" ] || { echo 0; return; }
+  for b in auto dreambox dbox2 duolabs dm800 cslink generic hisilicon pc pc_nodmx coolstream; do
+    grep -qx "$b" "$STRINGS" 2>/dev/null && n=$((n+1))
+  done
+  echo "$n"
+}
+
 mkstrings(){
   [ -f "$BIN" ] || return 0
-  if [ -s "$STRINGS" ] && grep -qx "generic" "$STRINGS" 2>/dev/null; then return 0; fi
+  [ "$(nwords)" -ge 3 ] && return 0
   rm -f "$STRINGS"
   python3 - "$BIN" "$STRINGS" <<'PYEOF' 2>/dev/null
 import sys, re
@@ -52,6 +61,7 @@ case "$1" in
     for b in auto dreambox dbox2 dbox2_old duolabs tripledragon dm800 cslink generic hisilicon pc pc_nodmx azbox enigma2 coolstream; do
       grep -qx "$b" "$STRINGS" 2>/dev/null && echo "  [tak] $b"
     done
+    echo "  rozpoznanych nazw: $(nwords) (0-2 = binarka spakowana, lista niewiarygodna)"
     echo "  (lista pliku: $STRINGS)"
     exit 0
     ;;
@@ -74,6 +84,48 @@ case "$1" in
     done
     exit 0
     ;;
+  combo)
+    shift
+    if [ $# -lt 1 ]; then echo "uzycie: $0 combo klucz=wartosc [klucz=wartosc ...]"; exit 1; fi
+    for kv in "$@"; do
+      k=${kv%%=*}; v=${kv#*=}
+      if [ "$k" = "$kv" ]; then echo "BLAD: '$kv' bez znaku '='"; exit 1; fi
+      grep -q "^[[:space:]]*$k[[:space:]]*=" "$CONF" || { echo "BLAD: w configu nie ma '$k'"; exit 1; }
+    done
+    echo "== 1. PRZED ==   ECM: $(cnt 'found (')  ca0: $(cnt "Can't open device")"
+    BK="$CONF.bak.$(date +%H%M%S)"
+    cp "$CONF" "$BK" || { echo "BLAD: kopia sie nie udala"; exit 1; }
+    echo "== 2. kopia: $BK =="
+    cp "$CONF" /tmp/oscam.conf.new
+    for kv in "$@"; do
+      k=${kv%%=*}; v=${kv#*=}
+      sed "s/^[[:space:]]*$k[[:space:]]*=.*/$k = $v/" /tmp/oscam.conf.new > /tmp/oscam.conf.new2
+      if ! grep -q "^[[:space:]]*$k[[:space:]]*=[[:space:]]*$v[[:space:]]*$" /tmp/oscam.conf.new2; then
+        echo "BLAD: podmiana '$k' nie wyszla - nic nie zmieniam"
+        rm -f /tmp/oscam.conf.new /tmp/oscam.conf.new2; exit 1
+      fi
+      mv /tmp/oscam.conf.new2 /tmp/oscam.conf.new
+      echo "  $k = $v"
+    done
+    cp /tmp/oscam.conf.new "$CONF"; rm -f /tmp/oscam.conf.new
+    echo "== 3. restart =="
+    "$RESTART"; sleep "$WAIT"
+    P=$(pid)
+    echo "== 4. PID: ${P:-BRAK} =="
+    if [ -z "$P" ]; then
+      echo "  !!! OSCam nie wstal -> przywracam $BK"
+      cp "$BK" "$CONF"; "$RESTART"; sleep 15
+      echo "  przywrocono; PID: $(pid)"; exit 1
+    fi
+    echo "== 5. PO =="
+    echo "  ECM found: $(cnt 'found (')"
+    echo "  blad ca0 : $(cnt "Can't open device")"
+    echo "== 6. ogon logu =="
+    tail -6 "$LOG" 2>/dev/null | cut -c1-130
+    echo ""
+    echo "powrot: $0 revert"
+    exit 0
+    ;;
   revert)
     B=$(ls -1t "$CONF".bak.* 2>/dev/null | tail -1)
     if [ -z "$B" ]; then echo "BLAD: brak kopii"; exit 1; fi
@@ -87,7 +139,7 @@ esac
 
 NAME="$1"; VAL="$2"
 if [ -z "$NAME" ] || [ -z "$VAL" ]; then
-  echo "uzycie: $0 {types|show|list|revert} | $0 <klucz> <wartosc>"
+  echo "uzycie: $0 {types|show|list|revert} | $0 <klucz> <wartosc> | $0 combo <k=v> [<k=v> ...]"
   exit 1
 fi
 if [ ! -f "$CONF" ]; then echo "BLAD: brak $CONF"; exit 1; fi
@@ -97,7 +149,7 @@ if ! grep -q "^[[:space:]]*$NAME[[:space:]]*=" "$CONF"; then
 fi
 if [ "$NAME" = "boxtype" ]; then
   mkstrings
-  if [ -s "$STRINGS" ] && grep -qx "generic" "$STRINGS" 2>/dev/null; then
+  if [ "$(nwords)" -ge 3 ]; then
     if ! grep -qx "$VAL" "$STRINGS"; then
       if [ "${FORCE:-0}" = "1" ]; then
         echo "UWAGA: '$VAL' nie ma na liscie napisow, ale FORCE=1 -> zmieniam (auto-powrot w razie problemu)"
@@ -108,7 +160,8 @@ if [ "$NAME" = "boxtype" ]; then
       fi
     fi
   else
-    echo "UWAGA: nie udalo sie odczytac listy napisow z $BIN - zmieniam z auto-powrotem"
+    echo "UWAGA: z $BIN wyciagnalem tylko $(nwords) rozpoznawalnych nazw boxtype (binarka spakowana?)"
+    echo "       nie sprawdzam wartosci - zmieniam z auto-powrotem"
   fi
 fi
 
