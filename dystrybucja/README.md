@@ -52,6 +52,34 @@ Archiwum zawiera **dane logowania readera** (`oscam.server`). Dlatego:
   loginie będą się wzajemnie wyrzucać — drugi dekoder powinien dostać własną linię od dostawcy
   albo osobne konto.
 
+## Testowanie na własnym koncie, oddanie na koncie kolegi
+
+Podczas testów można użyć swojego konta, ale **jedno konto = jedno połączenie** — dwa dekodery
+na tym samym loginie będą się wzajemnie wyrzucać. Dwa scenariusze:
+
+**A. Instaluj bez konfiguracji, testuj cały system bez obrazu** (nic nie koliduje z Twoim dekoderem):
+
+```sh
+NO_CONF=1 instaluj.sh /tmp/ryby_kit_XXXX.tar.gz
+```
+
+Sprawdzasz wtedy panel, watchdog sieci, supervisor, `check_all`, `check_now` — wszystko poza
+dekodowaniem. Konfigurację wgrywasz dopiero przy oddaniu.
+
+**B. Instaluj z konfiguracją, testuj obraz** — wtedy Twój dekoder na chwilę traci połączenie
+(albo Ty go wyłączasz na czas testu).
+
+### Zmiana konta przy oddaniu
+
+```sh
+zmien_konto.sh show        # podglad (haslo zamaskowane)
+zmien_konto.sh set         # pyta o serwer / uzytkownika / haslo i podmienia
+```
+
+Skrypt zmienia tylko wybrany `[reader]` (domyślnie pierwszy, albo podaj `label`), robi kopię
+`.bak.HHMMSS`, restartuje softcam i przywraca kopię, jeśli OSCam nie wstanie. Hasła nie wypisuje
+ani nie zapisuje nigdzie poza `oscam.server` (prawa 640).
+
 ## Flagi instalatora
 
 | Zmienna | Efekt |
