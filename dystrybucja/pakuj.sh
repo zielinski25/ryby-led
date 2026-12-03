@@ -23,7 +23,8 @@ CONFDIR="${CONFDIR:-/etc/tuxbox/config/oscam-emu}"
 AUTO="${AUTO:-/etc/oscam_auto.conf}"
 OUT="${1:-/tmp/ryby_kit_$(date +%Y%m%d_%H%M).tar.gz}"
 WORK=/tmp/ryby_kit_work.$$
-BLACKLIST="tg_bot.py bot_token.sh"
+BLACKLIST="tg_bot.py bot_token.sh tg_bot_keep.sh"
+DROP_REFS="${DROP_REFS:-0}"
 
 say(){ echo "  $*"; }
 die(){ echo "BLAD: $*"; rm -rf "$WORK"; exit 1; }
@@ -40,12 +41,28 @@ for f in "$SBIN"/*; do
   b=$(basename "$f")
   skip=0
   for x in $BLACKLIST; do [ "$b" = "$x" ] && skip=1; done
+  case "$b" in *tg_bot*|*telegram*|*bot_token*) skip=1 ;; esac
   if [ "$skip" = "1" ]; then say "pomijam: $b (telegram)"; continue; fi
+  refs=$(grep -c -i "telegram\|tg_bot\|bot_token" "$f" 2>/dev/null); refs=${refs:-0}
+  if [ "$refs" -gt 0 ]; then
+    REFLIST="$REFLIST$b ($refs)\n"
+    if [ "$DROP_REFS" = "1" ]; then
+      say "pomijam: $b (odwoluje sie do telegramu: $refs razy, DROP_REFS=1)"; continue
+    fi
+  fi
   cp "$f" "$WORK/sbin/$b" || die "nie moge skopiowac $f"
   N=$((N+1))
   say "$b ($(cat "$f" | wc -c) B)"
 done
 [ "$N" -gt 0 ] || die "nie znalazlem zadnych skryptow w $SBIN"
+
+echo "== 1b. skrypty odwolujace sie do telegramu (zostaly w pakiecie) =="
+if [ -n "$REFLIST" ]; then
+  printf "$REFLIST" | while IFS= read -r ln; do [ -n "$ln" ] && say "$ln"; done
+  echo "  (jesli ktorys ma byc calkiem usuniety: DROP_REFS=1 pakuj.sh)"
+else
+  say "brak - zaden pakowany skrypt nie wspomina telegramu"
+fi
 
 echo "== 2. konfiguracja OSCama z $CONFDIR =="
 if [ -d "$CONFDIR" ]; then
@@ -71,6 +88,11 @@ echo "== 3. cron bez telegramu =="
 if command -v crontab >/dev/null 2>&1 && crontab -l >/dev/null 2>&1; then
   crontab -l 2>/dev/null | grep -v -i "tg_bot\|telegram\|bot_token" > "$WORK/crontab.txt"
   say "wpisow zachowanych: $(grep -c '' "$WORK/crontab.txt") (telegram wyciety)"
+  DROP=$(crontab -l 2>/dev/null | grep -i "tg_bot\|telegram\|bot_token")
+  if [ -n "$DROP" ]; then
+    echo "  USUNIETE wpisy cron:"
+    echo "$DROP" | cut -c1-90 | sed 's/^/    /'
+  fi
 else
   : > "$WORK/crontab.txt"
   say "brak crona / pusty"
