@@ -19,6 +19,7 @@ SBIN="${SBIN:-/usr/local/sbin}"
 CONFDIR="${CONFDIR:-/etc/tuxbox/config/oscam-emu}"
 RESTART="${RESTART:-/usr/local/sbin/softcam_restart_safe.sh}"
 AUTO_DEST="${AUTO_DEST:-/etc/oscam_auto.conf}"
+MARKER="${MARKER:-/etc/ryby_no_telegram}"
 NO_CONF="${NO_CONF:-0}"; NO_CRON="${NO_CRON:-0}"; NO_RESTART="${NO_RESTART:-0}"
 YES="${YES:-0}"
 BKDIR="${BKDIR:-/root}"
@@ -79,6 +80,7 @@ done
   said "$AUTO_DEST (bez TELEGRAM_*)"
 }
 
+: > "$MARKER" 2>/dev/null && said "znacznik $MARKER (check_all pominie kontrole bota)"
 if [ "$NO_CONF" != "1" ] && [ -d "$WORK/oscam" ]; then
   echo "== 3. konfiguracja OSCama =="
   mkdir -p "$CONFDIR"

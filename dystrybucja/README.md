@@ -20,6 +20,9 @@ z wersją image, kernelem, rozmiarami i sumami kontrolnymi.
 - `TELEGRAM_TOKEN`, `TELEGRAM_CHAT_ID` — wycinane z `/etc/oscam_auto.conf`,
 - wpisy cron zawierające `tg_bot`, `telegram`, `bot_token` — wycinane.
 
+Instalator zakłada też znacznik `/etc/ryby_no_telegram` — od tej chwili `check_all.sh` nie zgłasza
+braku bota ani błędów telegramowych (sekcja pokazuje „telegram wylaczony”).
+
 Instalator dodatkowo sprawdza na końcu, czy w cronie nie ma wpisów telegramowych, i wypisuje
 ostrzeżenie, jeśli `tg_bot.py` został na dysku z wcześniejszych prób (nie jest uruchamiany).
 
@@ -58,4 +61,5 @@ Archiwum zawiera **dane logowania readera** (`oscam.server`). Dlatego:
 | `NO_RESTART=1` | bez restartu softcamu |
 | `YES=1` | bez pytania o potwierdzenie (do automatyzacji) |
 | `BKDIR=...` | gdzie kopie zapasowe (domyślnie `/root`) |
+| `MARKER=...` | ścieżka znacznika „bez telegramu" (domyślnie `/etc/ryby_no_telegram`) |
 | `SBIN=...`, `CONFDIR=...`, `AUTO_DEST=...` | inne ścieżki docelowe |

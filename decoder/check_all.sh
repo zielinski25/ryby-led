@@ -3,6 +3,7 @@
 # Uruchomienie: check_all.sh            (albo z Telegrama:  ! check_all.sh)
 # Nic nie zmienia: tylko czyta /proc, logi, konfig i pyta OSCam WebIF.
 
+TELEGRAM_OFF="${TELEGRAM_OFF:-/etc/ryby_no_telegram}"
 GW=192.168.100.1
 LOG=/tmp/oscam.log
 SUP=/tmp/oscam_supervisor.log
@@ -132,28 +133,33 @@ line "restarty softcamu: dzis=${RD:-0} calosc=${RS:-0}  |  cykli z padnieta siec
 
 # ---------- BOT ----------
 sec "BOT TELEGRAM"
-if [ -f "$BIN/tg_bot.py" ]; then
-  BZ=$(cat "$BIN/tg_bot.py" | wc -c)
-  line "plik: $BZ B, naglowek: $(sed -n '2p' "$BIN/tg_bot.py" | cut -c1-40)"
-  [ "$BZ" = "16885" ] && ok "rozmiar bota zgodny z v2.0 (16885)" || uw "rozmiar bota $BZ B (v2.0 to 16885)"
+if [ -f "$TELEGRAM_OFF" ]; then
+  line "telegram wylaczony na tym dekoderze ($TELEGRAM_OFF) - pomijam kontrole"
 else
-  bl "brak $BIN/tg_bot.py"
-fi
-[ -f /tmp/tg_bot.lock ] && line "lock: $(cat /tmp/tg_bot.lock 2>/dev/null) ($(wc -c < /tmp/tg_bot.lock) B)"
-ST=$(python3 "$BIN/tg_bot.py" --selftest 2>&1 | head -2)
-case "$ST" in
-  *"BOT OK"*) ok "token + API: $(echo "$ST" | head -1)" ;;
-  *) uw "selftest: $(echo "$ST" | head -1)" ;;
-esac
-ERRB=$(grep -c "HTTP 4\|petla:" /tmp/tg_bot.log 2>/dev/null)
-DUP=$(grep -c "Inna kopia" /tmp/tg_bot.log 2>/dev/null); DNS=$(grep -c "ERR getUpdates" /tmp/tg_bot.log 2>/dev/null)
-line "log bota: $((DUP)) wpisow 'inna kopia' (cron co 5 min), $((DNS)) bledow DNS (standby)"
-[ "${ERRB:-0}" = "0" ] && ok "log bota bez bledow HTTP" || uw "bledy w logu bota: $ERRB"
-line "ostatnie polecenie z Telegrama:"
-tail -2 /tmp/tg_sh.log 2>/dev/null | sed 's/^/    /'
-if [ -f /tmp/tg_sh.log ]; then :; else line "    (brak /tmp/tg_sh.log - jeszcze nikt nie uzywal konsoli)"; fi
+  if [ -f "$BIN/tg_bot.py" ]; then
+    BZ=$(cat "$BIN/tg_bot.py" | wc -c)
+    line "plik: $BZ B, naglowek: $(sed -n '2p' "$BIN/tg_bot.py" | cut -c1-40)"
+    [ "$BZ" = "16885" ] && ok "rozmiar bota zgodny z v2.0 (16885)" || uw "rozmiar bota $BZ B (v2.0 to 16885)"
+  else
+    bl "brak $BIN/tg_bot.py"
+  fi
+  [ -f /tmp/tg_bot.lock ] && line "lock: $(cat /tmp/tg_bot.lock 2>/dev/null) ($(wc -c < /tmp/tg_bot.lock) B)"
+  ST=$(python3 "$BIN/tg_bot.py" --selftest 2>&1 | head -2)
+  case "$ST" in
+    *"BOT OK"*) ok "token + API: $(echo "$ST" | head -1)" ;;
+    *) uw "selftest: $(echo "$ST" | head -1)" ;;
+  esac
+  ERRB=$(grep -c "HTTP 4\|petla:" /tmp/tg_bot.log 2>/dev/null)
+  DUP=$(grep -c "Inna kopia" /tmp/tg_bot.log 2>/dev/null); DNS=$(grep -c "ERR getUpdates" /tmp/tg_bot.log 2>/dev/null)
+  line "log bota: $((DUP)) wpisow 'inna kopia' (cron co 5 min), $((DNS)) bledow DNS (standby)"
+  [ "${ERRB:-0}" = "0" ] && ok "log bota bez bledow HTTP" || uw "bledy w logu bota: $ERRB"
+  line "ostatnie polecenie z Telegrama:"
+  tail -2 /tmp/tg_sh.log 2>/dev/null | sed 's/^/    /'
+  if [ -f /tmp/tg_sh.log ]; then :; else line "    (brak /tmp/tg_sh.log - jeszcze nikt nie uzywal konsoli)"; fi
 
-# ---------- LOGI ----------
+  # ---------- LOGI ----------
+fi
+
 sec "LOGI"
 for f in /tmp/oscam.log "$SUP" /tmp/wake_guard.log /tmp/power_events.log /tmp/link_events.log /tmp/tg_bot.log /tmp/tg_sh.log; do
   if [ -f "$f" ]; then
