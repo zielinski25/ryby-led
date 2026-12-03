@@ -31,6 +31,7 @@ BKDIR="${BKDIR:-/root}"
 BLACKLIST="tg_bot.py bot_token.sh"
 
 said(){ echo "  $*"; }
+have_tty(){ { true >/dev/tty; } 2>/dev/null; }
 die(){ echo "BLAD: $*"; [ -n "$WORK" ] && rm -rf "$WORK"; exit 1; }
 
 KIT="$1"
@@ -57,8 +58,20 @@ else said "cron         -> doklejone brakujace wpisy (bez telegramu)"; fi
 
 if [ "$YES" != "1" ]; then
   printf "\nKontynuowac? [t/N]: "
-  read -r ANS < /dev/tty 2>/dev/null || ANS=""
-  case "$ANS" in t|T|y|Y|tak|TAK) ;; *) echo "przerwane - nic nie zmieniono"; exit 0 ;; esac
+  if have_tty; then
+    read -r ANS < /dev/tty 2>/dev/null || ANS=""
+  else
+    read -r ANS 2>/dev/null || ANS=""
+  fi
+  case "$ANS" in
+    t|T|y|Y|tak|TAK) ;;
+    "")
+      echo "przerwane - brak potwierdzenia."
+      echo "  Jesli nie ma konsoli (WebIF/ssh bez terminala), uruchom:"
+      echo "    YES=1 $0 $KIT"
+      exit 0 ;;
+    *) echo "przerwane - nic nie zmieniono"; exit 0 ;;
+  esac
 fi
 
 BK="$BKDIR/ryby_backup_$(date +%Y%m%d_%H%M%S)"
@@ -86,6 +99,7 @@ done
 }
 
 : > "$MARKER" 2>/dev/null && said "znacznik $MARKER (check_all pominie kontrole bota)"
+mkdir -p "$DEST_BIN" "$DEST_INITD" 2>/dev/null
 if [ -d "$WORK/bin" ]; then
   echo "== 2b. binarka OSCama =="
   SRCH=$(grep -m1 '^arch:' "$WORK/MANIFEST.txt" 2>/dev/null | sed 's/arch:[[:space:]]*//')
