@@ -20,6 +20,8 @@ CONFDIR="${CONFDIR:-/etc/tuxbox/config/oscam-emu}"
 RESTART="${RESTART:-/usr/local/sbin/softcam_restart_safe.sh}"
 AUTO_DEST="${AUTO_DEST:-/etc/oscam_auto.conf}"
 MARKER="${MARKER:-/etc/ryby_no_telegram}"
+HOSTS="${HOSTS:-/etc/hosts}"
+NO_TG_HOSTS="${NO_TG_HOSTS:-1}"
 NO_CONF="${NO_CONF:-0}"; NO_CRON="${NO_CRON:-0}"; NO_RESTART="${NO_RESTART:-0}"
 YES="${YES:-0}"
 BKDIR="${BKDIR:-/root}"
@@ -123,6 +125,47 @@ else
   echo "== 4. cron: pominety =="
 fi
 
+echo "== 5. blokada telegramu =="
+# 5a. stub tg_bot.py - jesli jakis skrypt wola bota, dostanie "cicho i bez wysylki"
+if [ -f "$SBIN/tg_bot.py" ]; then
+  case "$(head -3 "$SBIN/tg_bot.py" | grep -c 'BOT OFF')" in
+    0) cp "$SBIN/tg_bot.py" "$BK/sbin/tg_bot.py.real" 2>/dev/null; said "uwaga: istniejacego tg_bot.py odlozono do $BK/sbin/tg_bot.py.real" ;;
+  esac
+fi
+cat > "$SBIN/tg_bot.py.stub" <<'STUBEOF'
+#!/usr/bin/env python3
+# STUB - telegram wylaczony na tym dekoderze (instaluj.sh)
+# Kazde wywolanie konczy sie cicho: nic nie jest wysylane, argumenty trafiaja do logu.
+import sys, time
+try:
+    with open('/tmp/tg_bot_stub.log', 'a') as f:
+        f.write('%s %s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), ' '.join(sys.argv[1:])[:200]))
+except Exception:
+    pass
+print('BOT OFF (telegram wylaczony)')
+sys.exit(0)
+STUBEOF
+mv "$SBIN/tg_bot.py.stub" "$SBIN/tg_bot.py"
+chmod 755 "$SBIN/tg_bot.py"
+said "podstawiono atrape tg_bot.py (BOT OFF) - wywolania nie wysylaja nic"
+
+# 5b. api.telegram.org -> 127.0.0.1 (twarda blokada na poziomie DNS/hosts)
+if [ "$NO_TG_HOSTS" = "1" ]; then
+  if [ -f "$HOSTS" ]; then
+    cp "$HOSTS" "$BK/hosts" 2>/dev/null
+    if grep -q "api.telegram.org" "$HOSTS"; then
+      said "$HOSTS: wpis api.telegram.org juz jest"
+    else
+      printf '\n# dodane przez instaluj.sh %s - telegram wylaczony\n127.0.0.1 api.telegram.org\n::1 api.telegram.org\n' "$(date '+%Y-%m-%d %H:%M')" >> "$HOSTS"
+      said "$HOSTS: dodano api.telegram.org -> 127.0.0.1 (kopie: $BK/hosts)"
+    fi
+  else
+    said "brak $HOSTS - pomijam blokade DNS"
+  fi
+else
+  said "blokada hosts pominieta (NO_TG_HOSTS=0)"
+fi
+
 if [ "$NO_RESTART" != "1" ] && [ -x "$RESTART" ]; then
   echo "== 5. restart softcamu =="
   "$RESTART"
@@ -137,7 +180,14 @@ for f in check_all.sh panel.sh verify_changes.sh oscam_supervisor.sh; do
   if [ -f "$SBIN/$f" ]; then said "$f: jest"; else said "$f: BRAK"; BAD=$((BAD+1)); fi
 done
 if [ -f "$SBIN/tg_bot.py" ]; then
-  said "UWAGA: tg_bot.py jest na dysku (zostal z wczesniej) - nie jest uruchamiany przez ten pakiet"
+  if head -5 "$SBIN/tg_bot.py" 2>/dev/null | grep -q "STUB\|BOT OFF"; then
+    said "tg_bot.py = atrapa (BOT OFF) - nic nie wysyla"
+  else
+    said "UWAGA: prawdziwy tg_bot.py na dysku - podmien na atrape albo usun"
+  fi
+fi
+if grep -q "api.telegram.org" "$HOSTS" 2>/dev/null; then
+  said "hosts: api.telegram.org zablokowany"
 fi
 if crontab -l 2>/dev/null | grep -qi "tg_bot\|telegram"; then
   said "UWAGA: w cronie sa wpisy telegramowe - usun je recznie: crontab -e"
