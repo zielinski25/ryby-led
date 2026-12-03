@@ -52,6 +52,23 @@ Archiwum zawiera **dane logowania readera** (`oscam.server`). Dlatego:
   loginie będą się wzajemnie wyrzucać — drugi dekoder powinien dostać własną linię od dostawcy
   albo osobne konto.
 
+## Gdy drugi dekoder nie ma OSCama
+
+`/etc/init.d/softcam` + `/etc/init.d/softcam.None` = jest tylko szkielet startowy, żadnego softcamu.
+Dwie drogi:
+
+- **z feedu openATV** (bezpieczniejsze przy innym modelu): menu → Wtyczki → softcam, albo
+  `opkg update; opkg list | grep -i oscam`,
+- **skopiowanie binarki z dekodera źródłowego** — **tylko ten sam model i image**. Pakowanie:
+
+```sh
+BINARIES=1 pakuj.sh
+```
+
+Do paczki dochodzą wtedy `bin/` (np. `/usr/bin/oscam-emu`) i `initd/` (`/etc/init.d/softcam*`,
+`/etc/default/softcam*`). Instalator sprawdza architekturę (`uname -m`) i ostrzega, jeśli binarka
+pochodzi z innego typu procesora.
+
 ## Testowanie na własnym koncie, oddanie na koncie kolegi
 
 Podczas testów można użyć swojego konta, ale **jedno konto = jedno połączenie** — dwa dekodery

@@ -25,6 +25,10 @@ OUT="${1:-/tmp/ryby_kit_$(date +%Y%m%d_%H%M).tar.gz}"
 WORK=/tmp/ryby_kit_work.$$
 BLACKLIST="tg_bot.py bot_token.sh tg_bot_keep.sh"
 DROP_REFS="${DROP_REFS:-0}"
+BINARIES="${BINARIES:-0}"
+BINDIR="${BINDIR:-/usr/bin}"
+INITDIR="${INITDIR:-/etc/init.d}"
+DEFDIR="${DEFDIR:-/etc/default}"
 
 say(){ echo "  $*"; }
 die(){ echo "BLAD: $*"; rm -rf "$WORK"; exit 1; }
@@ -62,6 +66,28 @@ if [ -n "$REFLIST" ]; then
   echo "  (jesli ktorys ma byc calkiem usuniety: DROP_REFS=1 pakuj.sh)"
 else
   say "brak - zaden pakowany skrypt nie wspomina telegramu"
+fi
+
+if [ "$BINARIES" = "1" ]; then
+  echo "== 1c. binarka OSCama i skrypty startowe (BINARIES=1) =="
+  mkdir -p "$WORK/bin" "$WORK/initd"
+  for f in "$BINDIR"/oscam* /usr/local/bin/oscam*; do
+    [ -f "$f" ] || continue
+    cp "$f" "$WORK/bin/$(basename "$f")" || die "nie moge skopiowac $f"
+    say "bin/$(basename "$f") ($(cat "$f" | wc -c) B)"
+  done
+  for f in "$INITDIR"/softcam "$INITDIR"/softcam.*; do
+    [ -f "$f" ] || continue
+    cp "$f" "$WORK/initd/$(basename "$f")" || die "nie moge skopiowac $f"
+    say "initd/$(basename "$f")"
+  done
+  for f in "$DEFDIR"/softcam*; do
+    [ -f "$f" ] || continue
+    cp "$f" "$WORK/initd/$(basename "$f")" 2>/dev/null && say "initd/$(basename "$f")"
+  done
+  [ -d "$WORK/bin" ] && [ "$(ls -1 "$WORK/bin" | grep -c .)" = "0" ] && say "UWAGA: nie znalazlem binarki oscam w $BINDIR ani /usr/local/bin"
+else
+  echo "== 1c. binarka OSCama: pomijam (uzyj BINARIES=1, zeby dolaczyc) =="
 fi
 
 echo "== 2. konfiguracja OSCama z $CONFDIR =="
@@ -113,6 +139,7 @@ echo "== 5. MANIFEST =="
   echo "host: $(cat /proc/stb/info/model 2>/dev/null || uname -n)"
   echo "image: $(head -3 /etc/image-version 2>/dev/null | tr '\n' ' ')"
   echo "kernel: $(uname -r)"
+  echo "arch: $(uname -m)"
   echo "oscam: $(ls -l /usr/bin/oscam* 2>/dev/null | awk '{print $NF, $5}' | tr '\n' ' ')"
   echo ""
   echo "PLIKI:"

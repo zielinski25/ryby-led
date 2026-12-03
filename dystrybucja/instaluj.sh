@@ -20,6 +20,9 @@ CONFDIR="${CONFDIR:-/etc/tuxbox/config/oscam-emu}"
 RESTART="${RESTART:-/usr/local/sbin/softcam_restart_safe.sh}"
 AUTO_DEST="${AUTO_DEST:-/etc/oscam_auto.conf}"
 MARKER="${MARKER:-/etc/ryby_no_telegram}"
+DEST_BIN="${DEST_BIN:-/usr/bin}"
+DEST_INITD="${DEST_INITD:-/etc/init.d}"
+DEST_DEF="${DEST_DEF:-/etc/default}"
 HOSTS="${HOSTS:-/etc/hosts}"
 NO_TG_HOSTS="${NO_TG_HOSTS:-1}"
 NO_CONF="${NO_CONF:-0}"; NO_CRON="${NO_CRON:-0}"; NO_RESTART="${NO_RESTART:-0}"
@@ -83,6 +86,35 @@ done
 }
 
 : > "$MARKER" 2>/dev/null && said "znacznik $MARKER (check_all pominie kontrole bota)"
+if [ -d "$WORK/bin" ]; then
+  echo "== 2b. binarka OSCama =="
+  SRCH=$(grep -m1 '^arch:' "$WORK/MANIFEST.txt" 2>/dev/null | sed 's/arch:[[:space:]]*//')
+  MYARCH=$(uname -m)
+  if [ -n "$SRCH" ] && [ "$SRCH" != "$MYARCH" ]; then
+    said "UWAGA: binarka z architektury $SRCH, a ten dekoder to $MYARCH"
+    said "       (binarka moze sie nie uruchomic - wtedy zostaje instalacja z feedu)"
+  fi
+  for f in "$WORK"/bin/*; do
+    [ -f "$f" ] || continue
+    b=$(basename "$f")
+    [ -f "$DEST_BIN/$b" ] && cp "$DEST_BIN/$b" "$BK/sbin/$b.bin" 2>/dev/null
+    cp "$f" "$DEST_BIN/$b" && chmod 755 "$DEST_BIN/$b" && said "$DEST_BIN/$b"
+  done
+fi
+if [ -d "$WORK/initd" ]; then
+  echo "== 2c. skrypty startowe softcamu =="
+  for f in "$WORK"/initd/*; do
+    [ -f "$f" ] || continue
+    b=$(basename "$f")
+    case "$b" in
+      softcam*) DEST="$DEST_INITD/$b" ;;
+      *) DEST="$DEST_DEF/$b" ;;
+    esac
+    [ -f "$DEST" ] && cp "$DEST" "$BK/sbin/$b.init" 2>/dev/null
+    cp "$f" "$DEST" && chmod 755 "$DEST" && said "$DEST"
+  done
+fi
+
 if [ "$NO_CONF" != "1" ] && [ -d "$WORK/oscam" ]; then
   echo "== 3. konfiguracja OSCama =="
   mkdir -p "$CONFDIR"
