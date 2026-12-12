@@ -1,6 +1,10 @@
 /*************************************************************
  *  CHANGELOG
  *
+ * [v5.0.9 ASYNC-NET-DROP-GUARD, 2026-11-14] Require AsyncTCP >= 3.6.1 and
+ *     ESPAsyncWebServer >= 3.12.1 to include upstream async TCP lifecycle fixes.
+ *     Log selected versions at startup (tag=NET-LIB). No full build/device test.
+ *
  * [v5.0.8 LOG-REDUCTION, 2026-11-14] Ograniczono logowanie zwykłego ruchu Firebase:
  *     sukcesy krótkie są pomijane (komendy nadal logowane przy faktycznym odbiorze),
  *     powtarzane PUMP_ENTER próbkowane per operacja, podsumowanie co 5 min,
@@ -208,7 +212,7 @@
 // Wyświetlana na Dashboardzie (panel WWW) oraz w /api/status, żeby zawsze
 // było widać, jaka wersja jest faktycznie wgrana na płytce.
 // ═══════════════════════════════════════════════════════════
-#define RYBY_FW_VERSION "v5.0.8"
+#define RYBY_FW_VERSION "v5.0.9"
 #define FW_VERSION RYBY_FW_VERSION
 
 // ═══════════════════════════════════════════════════════════
@@ -563,6 +567,14 @@ void* psramAllocSafe(size_t size);
 #include <Adafruit_TSL2561_U.h>
 // ===== WEBSERIAL - Logi przez WiFi =====
 #include <AsyncTCP.h>
+#if !defined(ASYNCTCP_VERSION_NUM) || !defined(ASYNCTCP_VERSION_VAL) || \
+    ASYNCTCP_VERSION_NUM < ASYNCTCP_VERSION_VAL(3, 6, 1)
+#error "Ryby LED v5.0.9 requires AsyncTCP >= 3.6.1"
+#endif
+#if !defined(ASYNCWEBSERVER_VERSION_NUM) || !defined(ASYNCWEBSERVER_VERSION_VAL) || \
+    ASYNCWEBSERVER_VERSION_NUM < ASYNCWEBSERVER_VERSION_VAL(3, 12, 1)
+#error "Ryby LED v5.0.9 requires ESPAsyncWebServer >= 3.12.1"
+#endif
 #include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <memory>     // [v106] shared_ptr dla chunked response (log endpoints)
@@ -11180,6 +11192,8 @@ static bool httpIsLanPreflightAllowedPath(const String &uri) {
 
 void setup() {
   logPrintln("lvl=INFO tag=FW version=" RYBY_FW_VERSION);
+  logPrintln("lvl=INFO tag=NET-LIB AsyncTCP=" ASYNCTCP_VERSION
+             " ESPAsyncWebServer=" ASYNCWEBSERVER_VERSION);
 
   // [4.1.0 OTA-GITHUB] Potwierdź poprzednie OTA jeśli się udało (wzór Centrala Pieca:
   // potwierdzPartycjeJesliCzeka()). Jeśli poprzednie OTA zakończyło się flashowaniem

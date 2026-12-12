@@ -1,0 +1,16 @@
+Apply these exact edits to the local PlatformIO project's [base] -> lib_deps section.
+Do not include the angle brackets or caret: exact versions make the build repeatable.
+
+Replace:
+    ESP32Async/AsyncTCP
+    ESP32Async/ESPAsyncWebServer @ ^3.10.3
+
+With:
+    ESP32Async/AsyncTCP @ 3.6.1
+    ESP32Async/ESPAsyncWebServer @ 3.12.1
+
+ESPAsyncWebServer 3.12.1 declares AsyncTCP ^3.5.0, so AsyncTCP 3.6.1 satisfies
+that dependency. The firmware source now checks these minimums at compile time.
+
+The repository does not contain the local platformio.ini, board JSON, partitions.csv,
+or secrets.h. Keep those local project files and never include secrets.h in an archive.
