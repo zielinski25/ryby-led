@@ -567,15 +567,17 @@ void* psramAllocSafe(size_t size);
 #include <Adafruit_TSL2561_U.h>
 // ===== WEBSERIAL - Logi przez WiFi =====
 #include <AsyncTCP.h>
-#if !defined(ASYNCTCP_VERSION_NUM) || !defined(ASYNCTCP_VERSION_VAL) || \
-    ASYNCTCP_VERSION_NUM < ASYNCTCP_VERSION_VAL(3, 6, 1)
+#include <ESPAsyncWebServer.h>
+#if !defined(ASYNCTCP_VERSION_NUM) || !defined(ASYNCTCP_VERSION_VAL)
+#error "AsyncTCP version macros missing; install ESP32Async/AsyncTCP >= 3.6.1"
+#elif ASYNCTCP_VERSION_NUM < ASYNCTCP_VERSION_VAL(3, 6, 1)
 #error "Ryby LED v5.0.9 requires AsyncTCP >= 3.6.1"
 #endif
-#if !defined(ASYNCWEBSERVER_VERSION_NUM) || !defined(ASYNCWEBSERVER_VERSION_VAL) || \
-    ASYNCWEBSERVER_VERSION_NUM < ASYNCWEBSERVER_VERSION_VAL(3, 12, 1)
+#if !defined(ASYNCWEBSERVER_VERSION_NUM) || !defined(ASYNCWEBSERVER_VERSION_VAL)
+#error "ESPAsyncWebServer version macros missing; install ESP32Async/ESPAsyncWebServer >= 3.12.1"
+#elif ASYNCWEBSERVER_VERSION_NUM < ASYNCWEBSERVER_VERSION_VAL(3, 12, 1)
 #error "Ryby LED v5.0.9 requires ESPAsyncWebServer >= 3.12.1"
 #endif
-#include <ESPAsyncWebServer.h>
 #include <LittleFS.h>
 #include <memory>     // [v106] shared_ptr dla chunked response (log endpoints)
 #include <algorithm>  // [v106] std::min w callbackach beginResponse
